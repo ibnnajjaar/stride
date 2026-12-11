@@ -1,8 +1,20 @@
+import { History, SearchX } from 'lucide-react';
 import { useState } from 'react';
 import { PortalNav } from '../../components/ClassNav';
 import Layout from '../../components/Layout';
+import { WeeklyTrend } from '../../components/PortalProgress';
 import SeasonSelect from '../../components/SeasonSelect';
-import { Button, Card, Coins as CoinAmount, Empty, Field, Input, SectionTitle } from '../../components/ui';
+import {
+    Button,
+    Card,
+    CoinIcon,
+    Coins as CoinAmount,
+    Empty,
+    Field,
+    Input,
+    SectionTitle,
+    SegmentedControl,
+} from '../../components/ui';
 import { formatDate } from '../../lib/format';
 
 const kinds = [
@@ -11,7 +23,7 @@ const kinds = [
     { value: 'deductions', label: 'Lost' },
 ];
 
-export default function Coins({ student, classroom, isOwn, seasons, season, entries, total }) {
+export default function Coins({ student, classroom, isOwn, seasons, season, entries, total, trend }) {
     const base = `/students/${student.id}/classes/${classroom.id}/coins`;
     const [kind, setKind] = useState('all');
     const [from, setFrom] = useState('');
@@ -35,59 +47,90 @@ export default function Coins({ student, classroom, isOwn, seasons, season, entr
 
     const filtering = kind !== 'all' || from !== '' || to !== '';
 
+    const clear = () => {
+        setKind('all');
+        setFrom('');
+        setTo('');
+    };
+
     return (
         <Layout title={`${classroom.name} · coins`}>
             <PortalNav student={student} classroom={classroom} isOwn={isOwn} />
 
-            <Card className="mb-5 flex items-center justify-between bg-amber-50 ring-amber-200">
-                <div>
-                    <p className="text-sm font-semibold">{isOwn ? 'Your coins' : `${student.name}'s coins`}</p>
-                    <p className="text-xs text-stone-600">{season.name}</p>
-                </div>
-                <p className="text-2xl font-semibold tabular-nums">{total}</p>
-            </Card>
+            <div className="mb-6 grid gap-3 sm:grid-cols-[minmax(0,15rem)_1fr]">
+                <section className="relative flex flex-col justify-between overflow-hidden rounded-card bg-lagoon-900 p-4 text-white shadow-lift">
+                    <div className="bg-dots absolute inset-0" aria-hidden="true" />
+                    <p className="relative text-sm text-lagoon-200">
+                        {isOwn ? 'Your coins' : `${student.name}'s coins`}
+                        <span className="block text-xs text-lagoon-300">{season.name}</span>
+                    </p>
+                    <p className="relative mt-4 flex items-center gap-2 font-numeric text-4xl font-bold">
+                        <CoinIcon className="size-8" />
+                        <span key={total} className="animate-coin-pop">
+                            {total}
+                        </span>
+                    </p>
+                </section>
+                {season.open && <WeeklyTrend trend={trend} />}
+            </div>
 
-            <SectionTitle action={<SeasonSelect seasons={seasons} season={season} href={base} />}>
+            <SectionTitle icon={History} action={<SeasonSelect seasons={seasons} season={season} href={base} />}>
                 Coin history
             </SectionTitle>
 
-            <div className="mb-3 flex flex-wrap items-end gap-2">
-                <div className="flex gap-1">
-                    {kinds.map((item) => (
-                        <Button
-                            key={item.value}
-                            size="sm"
-                            variant={kind === item.value ? 'primary' : 'secondary'}
-                            onClick={() => setKind(item.value)}
-                        >
-                            {item.label}
-                        </Button>
-                    ))}
+            <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end">
+                <SegmentedControl label="Show entries" value={kind} onChange={setKind} options={kinds} className="self-start" />
+                <div className="grid grid-cols-2 gap-2 sm:ml-auto sm:w-80">
+                    <Field label="From">
+                        <Input type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
+                    </Field>
+                    <Field label="To">
+                        <Input type="date" value={to} onChange={(event) => setTo(event.target.value)} />
+                    </Field>
                 </div>
-                <Field label="From" className="w-36">
-                    <Input type="date" value={from} onChange={(event) => setFrom(event.target.value)} className="py-1.5 text-xs" />
-                </Field>
-                <Field label="To" className="w-36">
-                    <Input type="date" value={to} onChange={(event) => setTo(event.target.value)} className="py-1.5 text-xs" />
-                </Field>
             </div>
 
             {filtered.length === 0 ? (
-                <Empty>{filtering ? 'No entries match these filters.' : 'No coins given or taken in this season yet.'}</Empty>
+                filtering ? (
+                    <Empty
+                        icon={SearchX}
+                        title="No entries match"
+                        action={
+                            <Button variant="secondary" size="sm" onClick={clear}>
+                                Clear filters
+                            </Button>
+                        }
+                    >
+                        Try a wider date range or show all entries.
+                    </Empty>
+                ) : (
+                    <Empty icon={History} title="No coins yet this season">
+                        Coins given or taken in class show up here with the reason and date.
+                    </Empty>
+                )
             ) : (
                 <Card className="divide-y divide-stone-100 p-0">
                     {filtered.map((entry) => (
-                        <div key={entry.id} className="flex items-start gap-3 px-3 py-2.5 text-sm">
+                        <div key={entry.id} className="flex items-center gap-3 px-3 py-3 text-sm">
+                            <span
+                                className={
+                                    entry.amount >= 0
+                                        ? 'grid size-10 shrink-0 place-items-center rounded-xl bg-emerald-50'
+                                        : 'grid size-10 shrink-0 place-items-center rounded-xl bg-red-50'
+                                }
+                            >
+                                <CoinAmount amount={entry.amount} className="text-sm" />
+                            </span>
                             <div className="min-w-0 flex-1">
-                                <p className="font-medium">{entry.reason}</p>
-                                <p className="text-xs text-stone-500">
+                                <p className="font-medium text-stone-900">{entry.reason}</p>
+                                <p className="text-xs text-stone-600">
                                     {formatDate(entry.date)}
                                     {entry.note && ` · ${entry.note}`}
                                 </p>
                             </div>
                             <div className="text-right">
-                                <CoinAmount amount={entry.amount} />
-                                <p className="text-xs text-stone-500 tabular-nums">Total {entry.running_total}</p>
+                                <p className="text-xs text-stone-600">Total</p>
+                                <p className="font-numeric text-sm font-semibold text-stone-900">{entry.running_total}</p>
                             </div>
                         </div>
                     ))}

@@ -1,8 +1,25 @@
-import { Link, router, useForm } from '@inertiajs/react';
-import { useState } from 'react';
+import { router, useForm } from '@inertiajs/react';
+import { BookOpen, Eye, EyeOff, Link2, MessageSquareText, Pencil, Plus, SearchX, Trash2, Upload, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { ClassNav } from '../../../components/ClassNav';
+import { confirmAction } from '../../../components/feedback';
 import Layout from '../../../components/Layout';
-import { Badge, Button, Card, Checkbox, Empty, Field, Input, SectionTitle, Textarea } from '../../../components/ui';
+import {
+    Badge,
+    Button,
+    ButtonLink,
+    Card,
+    Checkbox,
+    Empty,
+    Field,
+    FileTypeIcon,
+    Input,
+    SearchInput,
+    SectionTitle,
+    SegmentedControl,
+    Select,
+    Textarea,
+} from '../../../components/ui';
 import { cx, fileSize, formatDate } from '../../../lib/format';
 
 function SharedFields({ form, classes, types, topics, listId }) {
@@ -97,14 +114,15 @@ function CreateForm({ classroom, classes, types, topics, onDone }) {
 
     return (
         <form onSubmit={submit} className="space-y-3">
-            <div className="flex gap-2">
-                <Button size="sm" variant={form.data.kind === 'file' ? 'primary' : 'secondary'} onClick={() => form.setData('kind', 'file')}>
-                    Upload a file
-                </Button>
-                <Button size="sm" variant={form.data.kind === 'link' ? 'primary' : 'secondary'} onClick={() => form.setData('kind', 'link')}>
-                    Add a link
-                </Button>
-            </div>
+            <SegmentedControl
+                label="Kind of material"
+                value={form.data.kind}
+                onChange={(kind) => form.setData('kind', kind)}
+                options={[
+                    { value: 'file', label: 'Upload a file', icon: Upload },
+                    { value: 'link', label: 'Add a link', icon: Link2 },
+                ]}
+            />
 
             {form.data.kind === 'file' ? (
                 <Field label="File" error={form.errors.file} hint="PDF, Word, PowerPoint, images and similar. Up to 50 MB.">
@@ -130,7 +148,22 @@ function CreateForm({ classroom, classes, types, topics, onDone }) {
             <SharedFields form={form} classes={classes} types={types} topics={topics} listId="new" />
 
             {form.progress && (
-                <p className="text-xs text-stone-500">Uploading… {form.progress.percentage}%</p>
+                <div className="space-y-1">
+                    <div
+                        role="progressbar"
+                        aria-label="Upload progress"
+                        aria-valuenow={form.progress.percentage}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        className="h-2 overflow-hidden rounded-full bg-stone-200"
+                    >
+                        <div
+                            className="h-full rounded-full bg-lagoon-500 transition-all"
+                            style={{ width: `${form.progress.percentage}%` }}
+                        />
+                    </div>
+                    <p className="text-xs text-stone-600">Uploading… {form.progress.percentage}%</p>
+                </div>
             )}
 
             <div className="flex gap-2">
@@ -138,7 +171,7 @@ function CreateForm({ classroom, classes, types, topics, onDone }) {
                     Add material
                 </Button>
                 <Button variant="ghost" onClick={onDone}>
-                    Cancel
+                    Discard
                 </Button>
             </div>
         </form>
@@ -164,30 +197,45 @@ function Material({ material, classroom, classes, types, topics }) {
         });
     };
 
-    const destroy = () => {
-        if (window.confirm(`Delete "${material.title}" from every class it is shared with? This cannot be undone.`)) {
+    const destroy = async () => {
+        const confirmed = await confirmAction({
+            title: `Delete "${material.title}"?`,
+            message: 'It is removed from every class it is shared with. This cannot be undone.',
+            confirmLabel: 'Delete material',
+        });
+
+        if (confirmed) {
             router.delete(`/teacher/materials/${material.id}`, { preserveScroll: true });
         }
     };
 
     const href = material.kind === 'file' ? `/materials/${material.id}/download` : material.url;
+    const readOnly = classroom.archived;
 
     return (
-        <div className={cx('px-3 py-3 text-sm', material.is_hidden && 'bg-stone-50')}>
+        <div className={cx('px-3 py-3 text-sm sm:px-4', material.is_hidden && 'bg-stone-50')}>
             <div className="flex items-start gap-3">
+                <FileTypeIcon name={material.kind === 'file' ? material.file_name ?? '' : material.url ?? ''} />
                 <div className="min-w-0 flex-1">
                     <a
                         href={href}
                         target={material.kind === 'link' ? '_blank' : undefined}
                         rel="noreferrer"
-                        className="font-medium text-stone-900 underline decoration-stone-300 underline-offset-2 hover:decoration-stone-600"
+                        className={cx(
+                            'font-medium underline decoration-stone-300 underline-offset-2 hover:decoration-stone-600',
+                            material.is_hidden ? 'text-stone-600' : 'text-stone-900',
+                        )}
                     >
                         {material.title}
                     </a>
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-stone-500">
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-stone-600">
                         <Badge tone="blue">{material.type}</Badge>
                         {material.topic && <Badge>{material.topic}</Badge>}
-                        {material.is_hidden && <Badge tone="amber">Hidden</Badge>}
+                        {material.is_hidden && (
+                            <Badge tone="amber" icon={EyeOff}>
+                                Hidden from students
+                            </Badge>
+                        )}
                         <span>
                             {material.kind === 'file' ? `File · ${fileSize(material.file_size)}` : 'Link'} · Added{' '}
                             {formatDate(material.added_on)}
@@ -195,32 +243,60 @@ function Material({ material, classroom, classes, types, topics }) {
                     </div>
                     {material.description && <p className="mt-1 text-xs text-stone-600">{material.description}</p>}
                 </div>
-            </div>
 
-            <div className="mt-2 flex flex-wrap gap-2">
-                <Button variant="secondary" size="sm" onClick={() => setEditing(!editing)}>
-                    {editing ? 'Close' : 'Edit'}
-                </Button>
-                <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => router.post(`/teacher/materials/${material.id}/toggle-hidden`, {}, { preserveScroll: true })}
-                >
-                    {material.is_hidden ? 'Show to students' : 'Hide'}
-                </Button>
-                {!material.is_hidden && (
-                    <Link href={`/teacher/classes/${classroom.id}/sms?material=${material.id}`}>
-                        <Button variant="accent" size="sm">
-                            Notify by SMS
+                {!readOnly && (
+                    <div className="flex shrink-0 items-center gap-0.5">
+                        {!material.is_hidden && (
+                            <ButtonLink
+                                href={`/teacher/classes/${classroom.id}/sms?material=${material.id}`}
+                                variant="ghost"
+                                size="icon"
+                                aria-label={`Notify about ${material.title} by SMS`}
+                                title="Notify by SMS"
+                            >
+                                <MessageSquareText aria-hidden="true" className="size-4" />
+                            </ButtonLink>
+                        )}
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={material.is_hidden ? `Show ${material.title} to students` : `Hide ${material.title}`}
+                            title={material.is_hidden ? 'Show to students' : 'Hide from students'}
+                            onClick={() =>
+                                router.post(`/teacher/materials/${material.id}/toggle-hidden`, {}, { preserveScroll: true })
+                            }
+                        >
+                            {material.is_hidden ? (
+                                <Eye aria-hidden="true" className="size-4" />
+                            ) : (
+                                <EyeOff aria-hidden="true" className="size-4" />
+                            )}
                         </Button>
-                    </Link>
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Edit ${material.title}`}
+                            aria-expanded={editing}
+                            title="Edit"
+                            onClick={() => setEditing(!editing)}
+                        >
+                            <Pencil aria-hidden="true" className="size-4" />
+                        </Button>
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            className="text-red-600 hover:bg-red-50"
+                            aria-label={`Delete ${material.title}`}
+                            title="Delete"
+                            onClick={destroy}
+                        >
+                            <Trash2 aria-hidden="true" className="size-4" />
+                        </Button>
+                    </div>
                 )}
-                <Button variant="danger" size="sm" onClick={destroy}>
-                    Delete
-                </Button>
             </div>
 
-            {editing && (
+            {editing && !readOnly && (
                 <form onSubmit={save} className="mt-3 space-y-3 border-t border-stone-100 pt-3">
                     {material.kind === 'link' && (
                         <Field label="Link" error={form.errors.url}>
@@ -233,9 +309,14 @@ function Material({ material, classroom, classes, types, topics }) {
                         </Field>
                     )}
                     <SharedFields form={form} classes={classes} types={types} topics={topics} listId={`m${material.id}`} />
-                    <Button type="submit" size="sm" disabled={form.processing}>
-                        Save
-                    </Button>
+                    <div className="flex gap-2">
+                        <Button type="submit" size="sm" disabled={form.processing}>
+                            Save changes
+                        </Button>
+                        <Button variant="ghost" size="sm" onClick={() => setEditing(false)}>
+                            Discard changes
+                        </Button>
+                    </div>
                 </form>
             )}
         </div>
@@ -244,26 +325,48 @@ function Material({ material, classroom, classes, types, topics }) {
 
 export default function Index({ classroom, materials, classes, types, topics }) {
     const [creating, setCreating] = useState(false);
+    const [search, setSearch] = useState('');
+    const [type, setType] = useState('');
+    const [topic, setTopic] = useState('');
+
+    const usedTypes = useMemo(() => [...new Set(materials.map((item) => item.type))].sort(), [materials]);
+    const usedTopics = useMemo(
+        () => [...new Set(materials.map((item) => item.topic).filter(Boolean))].sort(),
+        [materials],
+    );
+
+    const query = search.trim().toLowerCase();
+    const shown = materials.filter(
+        (item) =>
+            (!query || item.title.toLowerCase().includes(query)) &&
+            (!type || item.type === type) &&
+            (!topic || item.topic === topic),
+    );
+    const filtering = query || type || topic;
+
+    const newButton = !classroom.archived && !creating && (
+        <Button size="sm" onClick={() => setCreating(true)}>
+            <Plus aria-hidden="true" className="size-4" />
+            New material
+        </Button>
+    );
 
     return (
         <Layout title={`${classroom.name} · materials`}>
             <ClassNav classroom={classroom} current="materials" />
 
-            <SectionTitle
-                action={
-                    !classroom.archived &&
-                    !creating && (
-                        <Button size="sm" onClick={() => setCreating(true)}>
-                            Add material
-                        </Button>
-                    )
-                }
-            >
+            <SectionTitle icon={BookOpen} action={newButton}>
                 Materials
             </SectionTitle>
 
             {creating && (
                 <Card className="mb-6">
+                    <div className="mb-3 flex items-center justify-between">
+                        <h2 className="font-semibold">New material</h2>
+                        <Button variant="ghost" size="icon" aria-label="Close" onClick={() => setCreating(false)}>
+                            <X aria-hidden="true" className="size-4" />
+                        </Button>
+                    </div>
                     <CreateForm
                         classroom={classroom}
                         classes={classes}
@@ -274,11 +377,75 @@ export default function Index({ classroom, materials, classes, types, topics }) 
                 </Card>
             )}
 
+            {materials.length > 0 && (
+                <div className="mb-4 grid gap-2 sm:grid-cols-[1fr_auto_auto]">
+                    <SearchInput
+                        label="Search materials"
+                        placeholder="Search by title"
+                        value={search}
+                        onChange={(event) => setSearch(event.target.value)}
+                    />
+                    <Select aria-label="Filter by type" value={type} onChange={(event) => setType(event.target.value)}>
+                        <option value="">All types</option>
+                        {usedTypes.map((item) => (
+                            <option key={item} value={item}>
+                                {item}
+                            </option>
+                        ))}
+                    </Select>
+                    {usedTopics.length > 0 && (
+                        <Select aria-label="Filter by topic" value={topic} onChange={(event) => setTopic(event.target.value)}>
+                            <option value="">All topics</option>
+                            {usedTopics.map((item) => (
+                                <option key={item} value={item}>
+                                    {item}
+                                </option>
+                            ))}
+                        </Select>
+                    )}
+                </div>
+            )}
+
             {materials.length === 0 ? (
-                <Empty>No materials shared with this class yet.</Empty>
+                <Empty
+                    icon={BookOpen}
+                    title="No materials yet"
+                    action={
+                        !classroom.archived &&
+                        !creating && (
+                            <Button onClick={() => setCreating(true)}>
+                                <Plus aria-hidden="true" className="size-4" />
+                                Add the first material
+                            </Button>
+                        )
+                    }
+                >
+                    Share notes, past papers, videos and links. Students see them in their class.
+                </Empty>
+            ) : shown.length === 0 ? (
+                <Empty
+                    icon={SearchX}
+                    title="Nothing matches"
+                    action={
+                        filtering && (
+                            <Button
+                                variant="secondary"
+                                onClick={() => {
+                                    setSearch('');
+                                    setType('');
+                                    setTopic('');
+                                }}
+                            >
+                                Clear filters
+                            </Button>
+                        )
+                    }
+                >
+                    No material matches your search and filters.
+                </Empty>
             ) : (
                 <Card className="divide-y divide-stone-100 p-0">
-                    {materials.map((material) => (
+                    {shown.map((material) => (
                         <Material
                             key={material.id}
                             material={material}

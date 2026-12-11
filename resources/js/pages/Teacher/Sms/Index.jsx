@@ -1,14 +1,27 @@
+import { GraduationCap, Info, MessageSquareText, PhoneOff, Send, Users, UsersRound } from 'lucide-react';
 import { useForm } from '@inertiajs/react';
 import { useMemo } from 'react';
 import { ClassNav } from '../../../components/ClassNav';
+import { confirmAction } from '../../../components/feedback';
 import Layout from '../../../components/Layout';
-import { Badge, Button, Card, Checkbox, Empty, Field, SectionTitle, Textarea } from '../../../components/ui';
+import {
+    Badge,
+    ButtonLink,
+    Button,
+    Card,
+    Checkbox,
+    Empty,
+    Field,
+    SectionTitle,
+    SegmentedControl,
+    Textarea,
+} from '../../../components/ui';
 import { formatDateTime, plural, smsParts } from '../../../lib/format';
 
 const audiences = [
-    { value: 'both', label: 'Students and parents' },
-    { value: 'students', label: 'Students only' },
-    { value: 'parents', label: 'Parents only' },
+    { value: 'both', label: 'Students and parents', icon: UsersRound },
+    { value: 'students', label: 'Students only', icon: GraduationCap },
+    { value: 'parents', label: 'Parents only', icon: Users },
 ];
 
 const audienceLabels = Object.fromEntries(audiences.map((item) => [item.value, item.label]));
@@ -56,12 +69,17 @@ export default function Index({ classroom, students, draft, log }) {
         form.setData('student_ids', ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id]);
     };
 
-    const send = (event) => {
+    const send = async (event) => {
         event.preventDefault();
 
-        const question = `Send this SMS to ${plural(withMobile, 'recipient')} (${plural(parts, 'part')} each)?`;
+        const confirmed = await confirmAction({
+            title: `Send to ${plural(withMobile, 'recipient')}?`,
+            message: `The message is ${plural(parts, 'SMS part')} long, so this sends ${withMobile * parts} parts in all.`,
+            confirmLabel: 'Send SMS',
+            tone: 'primary',
+        });
 
-        if (!window.confirm(question)) {
+        if (!confirmed) {
             return;
         }
 
@@ -87,16 +105,21 @@ export default function Index({ classroom, students, draft, log }) {
         <Layout title={`${classroom.name} · SMS`}>
             <ClassNav classroom={classroom} current="sms" />
 
-            <div className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">
-                No SMS provider is connected yet. Messages are recorded here and written to the application log, but
-                nothing reaches a phone until a provider is set up.
-            </div>
-
             <Card className="mb-8">
-                <SectionTitle>Send an SMS</SectionTitle>
+                <SectionTitle icon={MessageSquareText}>Send an SMS</SectionTitle>
 
                 {students.length === 0 ? (
-                    <p className="text-sm text-stone-500">Add students to the class first.</p>
+                    <Empty
+                        icon={Users}
+                        title="No one to message yet"
+                        action={
+                            <ButtonLink href={`/teacher/classes/${classroom.id}/students`} variant="secondary">
+                                Add students
+                            </ButtonLink>
+                        }
+                    >
+                        Add students to the class first. Parents linked to them can be messaged too.
+                    </Empty>
                 ) : (
                     <form onSubmit={send} className="space-y-4">
                         <Field
@@ -115,18 +138,12 @@ export default function Index({ classroom, students, draft, log }) {
 
                         <div>
                             <span className="mb-1 block text-sm font-medium text-stone-700">Send to</span>
-                            <div className="flex flex-wrap gap-2">
-                                {audiences.map((item) => (
-                                    <Button
-                                        key={item.value}
-                                        size="sm"
-                                        variant={form.data.audience === item.value ? 'primary' : 'secondary'}
-                                        onClick={() => form.setData('audience', item.value)}
-                                    >
-                                        {item.label}
-                                    </Button>
-                                ))}
-                            </div>
+                            <SegmentedControl
+                                label="Send to"
+                                value={form.data.audience}
+                                onChange={(audience) => form.setData('audience', audience)}
+                                options={audiences}
+                            />
                             {form.errors.audience && <p className="mt-1 text-xs text-red-600">{form.errors.audience}</p>}
                         </div>
 
@@ -151,30 +168,59 @@ export default function Index({ classroom, students, draft, log }) {
                             )}
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-3">
-                            <Button type="submit" variant="accent" disabled={form.processing || withMobile === 0}>
+                        <div className="rounded-2xl bg-stone-50 p-4 ring-1 ring-stone-200">
+                            <dl className="grid grid-cols-3 gap-3 text-center">
+                                <div>
+                                    <dt className="text-xs text-stone-600">Recipients</dt>
+                                    <dd className="font-numeric text-2xl font-bold text-stone-950">{withMobile}</dd>
+                                </div>
+                                <div>
+                                    <dt className="text-xs text-stone-600">Parts each</dt>
+                                    <dd className="font-numeric text-2xl font-bold text-stone-950">{parts}</dd>
+                                </div>
+                                <div>
+                                    <dt className="text-xs text-stone-600">Parts in all</dt>
+                                    <dd className="font-numeric text-2xl font-bold text-stone-950">{withMobile * parts}</dd>
+                                </div>
+                            </dl>
+                            {withoutMobile.length > 0 && (
+                                <p className="mt-3 flex items-start gap-1.5 border-t border-stone-200 pt-3 text-xs text-stone-700">
+                                    <PhoneOff aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-coin-700" />
+                                    <span>
+                                        Skipped, no mobile number: {withoutMobile.join(', ')}.
+                                    </span>
+                                </p>
+                            )}
+                            <Button
+                                type="submit"
+                                className="mt-3 w-full sm:w-auto"
+                                disabled={form.processing || withMobile === 0}
+                            >
+                                <Send aria-hidden="true" className="size-4" />
                                 Send to {plural(withMobile, 'recipient')}
                             </Button>
-                            {withoutMobile.length > 0 && (
-                                <span className="text-xs text-stone-500">
-                                    No mobile number, will be skipped: {withoutMobile.join(', ')}.
-                                </span>
-                            )}
                         </div>
+
+                        <p className="flex items-start gap-1.5 text-xs text-stone-600">
+                            <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+                            No SMS provider is connected yet, so messages are logged but do not reach phones.
+                        </p>
                     </form>
                 )}
             </Card>
 
-            <SectionTitle>Sent messages</SectionTitle>
+            <SectionTitle icon={Send}>Sent messages</SectionTitle>
 
             {log.length === 0 ? (
-                <Empty>Nothing sent to this class yet.</Empty>
+                <Empty icon={Send} title="Nothing sent yet">
+                    Messages you send to this class are listed here with who received them.
+                </Empty>
             ) : (
                 <Card className="divide-y divide-stone-100 p-0">
                     {log.map((message) => (
                         <div key={message.id} className="px-3 py-3 text-sm">
                             <p className="whitespace-pre-line">{message.body}</p>
-                            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-stone-500">
+                            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-stone-600">
                                 <span>{formatDateTime(message.sent_at)}</span>
                                 <span>· {audienceLabels[message.audience]}</span>
                                 <Badge tone="green">{message.sent_count} sent</Badge>
@@ -184,7 +230,7 @@ export default function Index({ classroom, students, draft, log }) {
                                 )}
                             </div>
                             {message.skipped.length > 0 && (
-                                <p className="mt-1 text-xs text-stone-500">
+                                <p className="mt-1 text-xs text-stone-600">
                                     Skipped, no mobile number: {message.skipped.join(', ')}
                                 </p>
                             )}

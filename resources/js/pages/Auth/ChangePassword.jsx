@@ -1,6 +1,7 @@
 import { useForm } from '@inertiajs/react';
 import Layout from '../../components/Layout';
-import { Button, Card, Field, Input } from '../../components/ui';
+import { ShieldCheck } from 'lucide-react';
+import { Button, Card, Field, PasswordInput } from '../../components/ui';
 
 export default function ChangePassword({ mustChange }) {
     const form = useForm({ current_password: '', password: '', password_confirmation: '' });
@@ -13,8 +14,11 @@ export default function ChangePassword({ mustChange }) {
     return (
         <Layout title="Change password">
             <div className="mx-auto max-w-sm">
-                <h1 className="text-xl font-semibold tracking-tight">Change password</h1>
-                <p className="mt-1 mb-4 text-sm text-stone-500">
+                <span className="mb-3 grid size-11 place-items-center rounded-2xl bg-lagoon-50 text-lagoon-700 ring-1 ring-lagoon-100">
+                    <ShieldCheck aria-hidden="true" className="size-5" />
+                </span>
+                <h1 className="text-2xl font-bold tracking-tight">Change password</h1>
+                <p className="mt-1 mb-5 text-sm text-stone-600">
                     {mustChange
                         ? 'Choose your own password before you continue.'
                         : 'Use at least 8 characters.'}
@@ -26,8 +30,7 @@ export default function ChangePassword({ mustChange }) {
                             label={mustChange ? 'Password you were given' : 'Current password'}
                             error={form.errors.current_password}
                         >
-                            <Input
-                                type="password"
+                            <PasswordInput
                                 value={form.data.current_password}
                                 onChange={(event) => form.setData('current_password', event.target.value)}
                                 autoComplete="current-password"
@@ -36,8 +39,7 @@ export default function ChangePassword({ mustChange }) {
                         </Field>
 
                         <Field label="New password" error={form.errors.password} hint="At least 8 characters.">
-                            <Input
-                                type="password"
+                            <PasswordInput
                                 value={form.data.password}
                                 onChange={(event) => form.setData('password', event.target.value)}
                                 autoComplete="new-password"
@@ -46,8 +48,7 @@ export default function ChangePassword({ mustChange }) {
                         </Field>
 
                         <Field label="New password again">
-                            <Input
-                                type="password"
+                            <PasswordInput
                                 value={form.data.password_confirmation}
                                 onChange={(event) => form.setData('password_confirmation', event.target.value)}
                                 autoComplete="new-password"

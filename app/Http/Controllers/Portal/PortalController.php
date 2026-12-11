@@ -11,6 +11,7 @@ use App\Models\Material;
 use App\Models\Season;
 use App\Models\User;
 use App\Support\Ranking;
+use App\Support\Standing;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -32,17 +33,34 @@ class PortalController extends Controller
 
         $students->each->load(['classrooms' => fn ($query) => $query->orderBy('name')]);
 
-        $contexts = $students->flatMap(fn (User $student) => $student->classrooms->map(fn (Classroom $classroom) => [
-            'student' => ['id' => $student->id, 'name' => $student->name],
-            'classroom' => $classroom->summary(),
-        ]))->values();
+        $pairs = $students->flatMap(fn (User $student) => $student->classrooms->map(
+            fn (Classroom $classroom) => [$student, $classroom],
+        ))->values();
 
-        if ($contexts->count() === 1) {
-            return redirect()->route('portal.ranking', [
-                $contexts[0]['student']['id'],
-                $contexts[0]['classroom']['id'],
-            ]);
+        if ($pairs->count() === 1) {
+            return redirect()->route('portal.ranking', [$pairs[0][0]->id, $pairs[0][1]->id]);
         }
+
+        $nextDue = $this->nextDueWorks($students->pluck('id')->all());
+        $rankings = [];
+
+        $contexts = $pairs->map(function (array $pair) use ($nextDue, &$rankings) {
+            [$student, $classroom] = $pair;
+
+            // Siblings in the same class share one ranking query.
+            $rankings[$classroom->id] ??= collect(Ranking::for($classroom, $classroom->currentSeason()))
+                ->keyBy('student_id');
+            $row = $rankings[$classroom->id][$student->id] ?? null;
+
+            return [
+                'student' => ['id' => $student->id, 'name' => $student->name],
+                'classroom' => $classroom->summary(),
+                'rank' => $row['rank'] ?? null,
+                'total' => $row['total'] ?? 0,
+                'of' => $rankings[$classroom->id]->count(),
+                'next_work' => $nextDue[$student->id.'-'.$classroom->id] ?? null,
+            ];
+        });
 
         return Inertia::render('Portal/Home', [
             'contexts' => $contexts,
@@ -54,12 +72,14 @@ class PortalController extends Controller
         $this->authorise($request, $student, $classroom);
 
         [$seasons, $season] = $this->seasons($request, $classroom);
+        $ranking = Ranking::for($classroom, $season);
 
         return Inertia::render('Portal/Ranking', [
             ...$this->context($request, $student, $classroom),
             'seasons' => $seasons,
             'season' => $season->summary(),
-            'ranking' => Ranking::for($classroom, $season),
+            'ranking' => $ranking,
+            'standing' => Standing::for($ranking, $student, $season),
         ]);
     }
 
@@ -76,6 +96,7 @@ class PortalController extends Controller
             'season' => $season->summary(),
             'entries' => $entries,
             'total' => $entries[0]['running_total'] ?? 0,
+            'trend' => Standing::weeklyTrend($entries),
         ]);
     }
 
@@ -87,8 +108,13 @@ class PortalController extends Controller
             ->where('student_id', $student->id)
             ->whereHas('classWork', fn ($query) => $query->where('classroom_id', $classroom->id))
             ->with('classWork')
-            ->get()
-            ->sortByDesc(fn (ClassWorkStatus $status) => $status->classWork->due_on->timestamp)
+            ->get();
+
+        // Open work comes first, soonest due (so overdue) at the top;
+        // checked work follows, newest first.
+        [$open, $checked] = $statuses->partition(fn (ClassWorkStatus $status) => $status->status === WorkStatus::Pending);
+        $statuses = $open->sortBy(fn (ClassWorkStatus $status) => $status->classWork->due_on->timestamp)
+            ->concat($checked->sortByDesc(fn (ClassWorkStatus $status) => $status->classWork->due_on->timestamp))
             ->values();
 
         return Inertia::render('Portal/Works', [
@@ -129,6 +155,30 @@ class PortalController extends Controller
             ...$this->context($request, $student, $classroom),
             'materials' => $materials->map(fn (Material $material) => $material->summary()),
         ]);
+    }
+
+    /**
+     * The soonest-due pending work of each student in each class, keyed
+     * "studentId-classroomId", in one query.
+     *
+     * @param  list<int>  $studentIds
+     * @return array<string, array{title: string, due_on: string, overdue: bool}>
+     */
+    private function nextDueWorks(array $studentIds): array
+    {
+        return ClassWorkStatus::query()
+            ->whereIn('student_id', $studentIds)
+            ->where('status', WorkStatus::Pending)
+            ->with('classWork:id,classroom_id,title,due_on')
+            ->get()
+            ->sortBy(fn (ClassWorkStatus $status) => $status->classWork->due_on->timestamp)
+            ->groupBy(fn (ClassWorkStatus $status) => $status->student_id.'-'.$status->classWork->classroom_id)
+            ->map(fn ($group) => [
+                'title' => $group->first()->classWork->title,
+                'due_on' => $group->first()->classWork->due_on->toDateString(),
+                'overdue' => $group->first()->classWork->due_on->isBefore(today()),
+            ])
+            ->all();
     }
 
     /**

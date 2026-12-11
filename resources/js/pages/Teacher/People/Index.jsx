@@ -1,7 +1,22 @@
 import { router, useForm } from '@inertiajs/react';
+import { GraduationCap, KeyRound, Pencil, Plus, SearchX, UserCheck, Users, UserX, X } from 'lucide-react';
 import { useState } from 'react';
+import { confirmAction } from '../../../components/feedback';
 import Layout from '../../../components/Layout';
-import { Badge, Button, Card, Checkbox, Empty, Field, Input, SectionTitle, Select } from '../../../components/ui';
+import {
+    Avatar,
+    Badge,
+    Button,
+    Card,
+    Checkbox,
+    Empty,
+    Field,
+    Input,
+    PageHeader,
+    SearchInput,
+    SegmentedControl,
+    Select,
+} from '../../../components/ui';
 import { cx } from '../../../lib/format';
 
 function ChildPicker({ students, value, onChange }) {
@@ -10,7 +25,7 @@ function ChildPicker({ students, value, onChange }) {
     };
 
     if (students.length === 0) {
-        return <p className="text-sm text-stone-500">Create student accounts first, then link them here.</p>;
+        return <p className="text-sm text-stone-600">Create student accounts first, then link them here.</p>;
     }
 
     return (
@@ -48,13 +63,12 @@ function AccountFields({ form }) {
     );
 }
 
-function CreateForm({ students }) {
-    const form = useForm({ role: 'student', name: '', username: '', mobile: '', child_ids: [] });
+function CreateForm({ students, initialRole, onDone }) {
+    const form = useForm({ role: initialRole, name: '', username: '', mobile: '', child_ids: [] });
 
     const submit = (event) => {
         event.preventDefault();
         form.post('/teacher/people', {
-            preserveScroll: true,
             onSuccess: () => form.reset('name', 'username', 'mobile', 'child_ids'),
         });
     };
@@ -81,11 +95,16 @@ function CreateForm({ students }) {
                 </Field>
             )}
 
-            <Button type="submit" disabled={form.processing}>
-                Create account
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+                <Button type="submit" disabled={form.processing}>
+                    Create account
+                </Button>
+                <Button variant="ghost" onClick={onDone}>
+                    Discard
+                </Button>
+            </div>
             {form.data.role === 'student' && (
-                <p className="text-xs text-stone-500">Add the student to a class from that class's Students tab.</p>
+                <p className="text-xs text-stone-600">Add the student to a class from that class's Students tab.</p>
             )}
         </form>
     );
@@ -108,47 +127,118 @@ function Person({ person, isParent, students }) {
         });
     };
 
-    const resetPassword = () => {
-        if (window.confirm(`Set a new password for ${person.name}? Their current password stops working.`)) {
+    const resetPassword = async () => {
+        const confirmed = await confirmAction({
+            title: `Set a new password for ${person.name}?`,
+            message: 'Their current password stops working. The new one is shown once so you can hand it over.',
+            confirmLabel: 'Reset password',
+        });
+
+        if (confirmed) {
             router.post(`/teacher/people/${person.id}/reset-password`, {});
         }
     };
 
-    const toggleActive = () => {
-        const question = person.is_active
-            ? `Deactivate ${person.name}? They will no longer be able to sign in.`
-            : `Let ${person.name} sign in again?`;
+    const toggleActive = async () => {
+        const confirmed = await confirmAction(
+            person.is_active
+                ? {
+                      title: `Deactivate ${person.name}?`,
+                      message: 'They will no longer be able to sign in. Their records are kept.',
+                      confirmLabel: 'Deactivate',
+                  }
+                : { title: `Let ${person.name} sign in again?`, confirmLabel: 'Reactivate', tone: 'primary' },
+        );
 
-        if (window.confirm(question)) {
+        if (confirmed) {
             router.post(`/teacher/people/${person.id}/toggle-active`, {}, { preserveScroll: true });
         }
     };
 
-    const detail = isParent
-        ? person.children.length > 0
-            ? `Children: ${person.children.join(', ')}`
-            : 'No children linked'
-        : [
-              person.classes.length > 0 ? person.classes.join(', ') : 'Not in a class',
-              person.parents.length > 0 ? `Parents: ${person.parents.join(', ')}` : 'no parent linked',
-          ].join(' · ');
-
     return (
-        <div className={cx('px-3 py-2.5 text-sm', !person.is_active && 'bg-stone-50')}>
+        <div className={cx('px-3 py-3 text-sm sm:px-4', !person.is_active && 'bg-stone-50')}>
             <div className="flex items-start gap-3">
+                <Avatar name={person.name} id={person.id} className={cx(!person.is_active && 'opacity-50')} />
                 <div className="min-w-0 flex-1">
-                    <p className="font-medium">
-                        {person.name} {!person.is_active && <Badge tone="red">Deactivated</Badge>}
+                    <p className="flex flex-wrap items-center gap-2 font-medium text-stone-900">
+                        {person.name}
+                        {!person.is_active && (
+                            <Badge tone="red" icon={UserX}>
+                                Deactivated
+                            </Badge>
+                        )}
                     </p>
-                    <p className="text-xs text-stone-500">
-                        {person.username}
-                        {person.mobile ? ` · ${person.mobile}` : ' · no mobile'}
+                    <p className="text-xs text-stone-600">
+                        <span className="font-mono">{person.username}</span>
+                        {' · '}
+                        {person.mobile ? person.mobile : <span className="italic">no mobile</span>}
                     </p>
-                    <p className="text-xs text-stone-500">{detail}</p>
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                        {isParent ? (
+                            person.children.length > 0 ? (
+                                person.children.map((name) => (
+                                    <Badge key={name} tone="blue" icon={GraduationCap}>
+                                        {name}
+                                    </Badge>
+                                ))
+                            ) : (
+                                <Badge tone="amber">No children linked</Badge>
+                            )
+                        ) : (
+                            <>
+                                {person.classes.length > 0 ? (
+                                    person.classes.map((name) => <Badge key={name}>{name}</Badge>)
+                                ) : (
+                                    <Badge tone="amber">Not in a class</Badge>
+                                )}
+                                {person.parents.length > 0 ? (
+                                    person.parents.map((name) => (
+                                        <Badge key={name} tone="blue" icon={Users}>
+                                            {name}
+                                        </Badge>
+                                    ))
+                                ) : (
+                                    <Badge tone="stone">No parent linked</Badge>
+                                )}
+                            </>
+                        )}
+                    </div>
                 </div>
-                <Button variant="secondary" size="sm" onClick={() => setEditing(!editing)}>
-                    {editing ? 'Close' : 'Edit'}
-                </Button>
+                <div className="flex shrink-0 items-center gap-0.5">
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Edit ${person.name}`}
+                        aria-expanded={editing}
+                        title="Edit"
+                        onClick={() => setEditing(!editing)}
+                    >
+                        <Pencil aria-hidden="true" className="size-4" />
+                    </Button>
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Reset password for ${person.name}`}
+                        title="Reset password"
+                        onClick={resetPassword}
+                    >
+                        <KeyRound aria-hidden="true" className="size-4" />
+                    </Button>
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        className={person.is_active ? 'text-red-600 hover:bg-red-50' : 'text-emerald-700 hover:bg-emerald-50'}
+                        aria-label={person.is_active ? `Deactivate ${person.name}` : `Reactivate ${person.name}`}
+                        title={person.is_active ? 'Deactivate' : 'Reactivate'}
+                        onClick={toggleActive}
+                    >
+                        {person.is_active ? (
+                            <UserX aria-hidden="true" className="size-4" />
+                        ) : (
+                            <UserCheck aria-hidden="true" className="size-4" />
+                        )}
+                    </Button>
+                </div>
             </div>
 
             {editing && (
@@ -169,13 +259,10 @@ function Person({ person, isParent, students }) {
 
                     <div className="flex flex-wrap gap-2">
                         <Button type="submit" size="sm" disabled={form.processing}>
-                            Save
+                            Save changes
                         </Button>
-                        <Button variant="secondary" size="sm" onClick={resetPassword}>
-                            Reset password
-                        </Button>
-                        <Button variant="danger" size="sm" onClick={toggleActive}>
-                            {person.is_active ? 'Deactivate' : 'Reactivate'}
+                        <Button variant="ghost" size="sm" onClick={() => setEditing(false)}>
+                            Discard changes
                         </Button>
                     </div>
                 </form>
@@ -187,6 +274,7 @@ function Person({ person, isParent, students }) {
 export default function Index({ students, parents }) {
     const [tab, setTab] = useState('students');
     const [search, setSearch] = useState('');
+    const [creating, setCreating] = useState(false);
 
     const people = tab === 'students' ? students : parents;
     const term = search.trim().toLowerCase();
@@ -196,32 +284,89 @@ export default function Index({ students, parents }) {
           )
         : people;
 
+    const openCreate = () => setCreating(true);
+
     return (
         <Layout title="People">
-            <SectionTitle>Student and parent accounts</SectionTitle>
+            <PageHeader
+                title="People"
+                description="Student and parent accounts. Only you can create or change them."
+                actions={
+                    !creating && (
+                        <Button onClick={openCreate}>
+                            <Plus aria-hidden="true" className="size-4" />
+                            New account
+                        </Button>
+                    )
+                }
+            />
 
-            <Card className="mb-6">
-                <CreateForm students={students} />
-            </Card>
+            {creating && (
+                <Card className="mb-6">
+                    <div className="mb-3 flex items-center justify-between">
+                        <h2 className="font-semibold">New account</h2>
+                        <Button variant="ghost" size="icon" aria-label="Close" onClick={() => setCreating(false)}>
+                            <X aria-hidden="true" className="size-4" />
+                        </Button>
+                    </div>
+                    <CreateForm
+                        students={students}
+                        initialRole={tab === 'parents' ? 'parent' : 'student'}
+                        onDone={() => setCreating(false)}
+                    />
+                </Card>
+            )}
 
             <div className="mb-3 flex flex-wrap items-center gap-2">
-                <Button size="sm" variant={tab === 'students' ? 'primary' : 'secondary'} onClick={() => setTab('students')}>
-                    Students ({students.length})
-                </Button>
-                <Button size="sm" variant={tab === 'parents' ? 'primary' : 'secondary'} onClick={() => setTab('parents')}>
-                    Parents ({parents.length})
-                </Button>
-                <Input
-                    type="search"
+                <SegmentedControl
+                    label="Account type"
+                    value={tab}
+                    onChange={setTab}
+                    options={[
+                        { value: 'students', label: 'Students', icon: GraduationCap, count: students.length },
+                        { value: 'parents', label: 'Parents', icon: Users, count: parents.length },
+                    ]}
+                />
+                <SearchInput
+                    label="Search people"
                     placeholder="Search by name or username"
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
-                    className="ml-auto w-full sm:w-64"
+                    className="w-full sm:ml-auto sm:w-72"
                 />
             </div>
 
             {filtered.length === 0 ? (
-                <Empty>{term ? 'Nobody matches that search.' : 'No accounts here yet.'}</Empty>
+                term ? (
+                    <Empty
+                        icon={SearchX}
+                        title="Nobody matches"
+                        action={
+                            <Button variant="secondary" onClick={() => setSearch('')}>
+                                Clear search
+                            </Button>
+                        }
+                    >
+                        No {tab} match "{search.trim()}".
+                    </Empty>
+                ) : (
+                    <Empty
+                        icon={tab === 'students' ? GraduationCap : Users}
+                        title={tab === 'students' ? 'No student accounts yet' : 'No parent accounts yet'}
+                        action={
+                            !creating && (
+                                <Button onClick={openCreate}>
+                                    <Plus aria-hidden="true" className="size-4" />
+                                    {tab === 'students' ? 'Add a student' : 'Add a parent'}
+                                </Button>
+                            )
+                        }
+                    >
+                        {tab === 'students'
+                            ? "Create accounts here, or import a whole class from a spreadsheet on a class's Students tab."
+                            : 'Parent accounts are linked to one or more students and see only their children.'}
+                    </Empty>
+                )
             ) : (
                 <Card className="divide-y divide-stone-100 p-0">
                     {filtered.map((person) => (

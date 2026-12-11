@@ -3,7 +3,7 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <meta name="theme-color" content="#f59e0b">
+        <meta name="theme-color" content="#0f766e">
 
         <title data-inertia>{{ config('app.name', 'Stride') }}</title>
 
@@ -13,7 +13,7 @@
         @vite(['resources/css/app.css', 'resources/js/app.jsx'])
         @inertiaHead
     </head>
-    <body class="min-h-screen bg-stone-50 font-sans text-stone-900 antialiased">
+    <body class="min-h-screen bg-stone-100 font-sans text-stone-900 antialiased">
         @inertia
     </body>
 </html>

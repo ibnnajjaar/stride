@@ -5,9 +5,110 @@
 @source '../views';
 @source '../js';
 
+/*
+ * Stride's identity: a deep lagoon teal for the interface, coin gold for
+ * anything to do with coins and ranks, and warm sand neutrals in place of
+ * Tailwind's cool greys. Headings and numbers use Bricolage Grotesque.
+ */
 @theme {
     --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-display: 'Bricolage Grotesque', 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+
+    /* Warm sand neutrals (replace Tailwind's stone). */
+    --color-stone-50: oklch(0.985 0.006 85);
+    --color-stone-100: oklch(0.965 0.009 85);
+    --color-stone-200: oklch(0.915 0.013 80);
+    --color-stone-300: oklch(0.86 0.016 78);
+    --color-stone-400: oklch(0.7 0.018 75);
+    --color-stone-500: oklch(0.555 0.018 70);
+    --color-stone-600: oklch(0.46 0.017 65);
+    --color-stone-700: oklch(0.38 0.016 60);
+    --color-stone-800: oklch(0.29 0.014 60);
+    --color-stone-900: oklch(0.225 0.012 60);
+    --color-stone-950: oklch(0.16 0.01 60);
+
+    /* Lagoon teal: the interface accent. */
+    --color-lagoon-50: oklch(0.975 0.018 185);
+    --color-lagoon-100: oklch(0.94 0.04 185);
+    --color-lagoon-200: oklch(0.885 0.07 185);
+    --color-lagoon-300: oklch(0.81 0.1 186);
+    --color-lagoon-400: oklch(0.72 0.12 188);
+    --color-lagoon-500: oklch(0.62 0.115 190);
+    --color-lagoon-600: oklch(0.53 0.1 193);
+    --color-lagoon-700: oklch(0.45 0.085 195);
+    --color-lagoon-800: oklch(0.38 0.07 197);
+    --color-lagoon-900: oklch(0.31 0.055 200);
+    --color-lagoon-950: oklch(0.22 0.04 205);
+
+    /* Coin gold: coins, ranks and celebration. */
+    --color-coin-50: oklch(0.985 0.025 95);
+    --color-coin-100: oklch(0.955 0.06 95);
+    --color-coin-200: oklch(0.915 0.11 93);
+    --color-coin-300: oklch(0.87 0.15 90);
+    --color-coin-400: oklch(0.83 0.165 85);
+    --color-coin-500: oklch(0.77 0.165 75);
+    --color-coin-600: oklch(0.66 0.15 65);
+    --color-coin-700: oklch(0.54 0.13 58);
+    --color-coin-800: oklch(0.45 0.105 55);
+    --color-coin-900: oklch(0.38 0.085 55);
+
+    --radius-card: 1.125rem;
+
+    --shadow-card: 0 1px 0 0 oklch(0.915 0.013 80), 0 1px 3px -1px oklch(0.4 0.02 60 / 0.08);
+    --shadow-lift: 0 1px 0 0 oklch(0.915 0.013 80), 0 8px 24px -8px oklch(0.4 0.03 60 / 0.18);
+    --shadow-pop: 0 12px 40px -12px oklch(0.25 0.03 200 / 0.35);
+
+    --animate-toast-in: toast-in 220ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+    --animate-coin-pop: coin-pop 600ms cubic-bezier(0.2, 0.9, 0.3, 1.3);
+    --animate-float-up: float-up 900ms ease-out forwards;
+    --animate-fade-in: fade-in 160ms ease-out;
+
+    @keyframes toast-in {
+        from {
+            opacity: 0;
+            transform: translateY(12px) scale(0.97);
+        }
+        to {
+            opacity: 1;
+            transform: none;
+        }
+    }
+
+    @keyframes coin-pop {
+        0% {
+            transform: scale(1);
+        }
+        35% {
+            transform: scale(1.25) rotate(-8deg);
+        }
+        100% {
+            transform: scale(1);
+        }
+    }
+
+    @keyframes float-up {
+        0% {
+            opacity: 0;
+            transform: translateY(4px);
+        }
+        20% {
+            opacity: 1;
+        }
+        100% {
+            opacity: 0;
+            transform: translateY(-28px);
+        }
+    }
+
+    @keyframes fade-in {
+        from {
+            opacity: 0;
+        }
+        to {
+            opacity: 1;
+        }
+    }
 }
 
 @layer base {
@@ -15,4 +116,63 @@
     [role='button']:not(:disabled) {
         cursor: pointer;
     }
+
+    h1,
+    h2,
+    h3 {
+        font-family: var(--font-display);
+        letter-spacing: -0.01em;
+    }
+
+    /* Icons keep their size inside tight flex rows. */
+    svg.lucide {
+        flex-shrink: 0;
+    }
+
+    :focus-visible {
+        outline: 2px solid var(--color-lagoon-500);
+        outline-offset: 2px;
+    }
+
+    dialog::backdrop {
+        background: oklch(0.22 0.04 205 / 0.45);
+        backdrop-filter: blur(2px);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+            animation-duration: 1ms !important;
+            animation-iteration-count: 1 !important;
+            transition-duration: 1ms !important;
+        }
+    }
+}
+
+@utility font-numeric {
+    font-family: var(--font-display);
+    font-variant-numeric: tabular-nums;
+}
+
+/* A larger hit area on touch screens without changing the visible size. */
+@utility touch-target {
+    position: relative;
+
+    @media (pointer: coarse) {
+        &::after {
+            content: '';
+            position: absolute;
+            inset: 50% auto auto 50%;
+            width: max(100%, 44px);
+            height: max(100%, 44px);
+            transform: translate(-50%, -50%);
+        }
+    }
+}
+
+/* Subtle dotted texture used behind hero cards. */
+@utility bg-dots {
+    background-image: radial-gradient(oklch(1 0 0 / 0.14) 1px, transparent 1px);
+    background-size: 14px 14px;
 }

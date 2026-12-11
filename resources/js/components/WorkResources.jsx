@@ -1,4 +1,6 @@
+import { ExternalLink } from 'lucide-react';
 import { fileSize } from '../lib/format';
+import { FileTypeIcon } from './ui';
 
 /** The host and path of a link, short enough to read on a phone. */
 function linkLabel(url) {
@@ -22,22 +24,33 @@ export default function WorkResources({ work, className = 'mt-4' }) {
     }
 
     return (
-        <ul className={`${className} space-y-1.5 text-sm`}>
+        <ul className={`${className} grid gap-2 text-sm sm:grid-cols-2`}>
             {links.map((url) => (
-                <li key={url} className="flex min-w-0 items-center gap-2">
-                    <span className="shrink-0 text-xs text-stone-400">Link</span>
-                    <a href={url} target="_blank" rel="noreferrer" className="truncate font-medium text-amber-700 underline">
-                        {linkLabel(url)}
+                <li key={url}>
+                    <a
+                        href={url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex min-h-12 min-w-0 items-center gap-3 rounded-xl bg-white p-2 ring-1 ring-stone-200 transition hover:ring-lagoon-300"
+                    >
+                        <FileTypeIcon name={url} />
+                        <span className="min-w-0 flex-1 truncate font-medium text-stone-800">{linkLabel(url)}</span>
+                        <ExternalLink aria-label="Opens in a new tab" className="mr-1 size-4 shrink-0 text-stone-500" />
                     </a>
                 </li>
             ))}
             {attachments.map((attachment) => (
-                <li key={attachment.id} className="flex min-w-0 items-center gap-2">
-                    <span className="shrink-0 text-xs text-stone-400">File</span>
-                    <a href={attachment.url} className="truncate font-medium text-amber-700 underline">
-                        {attachment.name}
+                <li key={attachment.id}>
+                    <a
+                        href={attachment.url}
+                        className="flex min-h-12 min-w-0 items-center gap-3 rounded-xl bg-white p-2 ring-1 ring-stone-200 transition hover:ring-lagoon-300"
+                    >
+                        <FileTypeIcon name={attachment.name} />
+                        <span className="min-w-0 flex-1 truncate font-medium text-stone-800">{attachment.name}</span>
+                        {attachment.size ? (
+                            <span className="mr-1 shrink-0 text-xs text-stone-500">{fileSize(attachment.size)}</span>
+                        ) : null}
                     </a>
-                    {attachment.size ? <span className="shrink-0 text-xs text-stone-400">{fileSize(attachment.size)}</span> : null}
                 </li>
             ))}
         </ul>

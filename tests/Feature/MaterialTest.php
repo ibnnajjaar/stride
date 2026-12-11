@@ -132,4 +132,39 @@ class MaterialTest extends TestCase
         Storage::disk('local')->assertMissing('materials/notes.pdf');
         $this->assertSame(0, Material::count());
     }
+
+    public function test_a_material_shared_only_with_archived_classes_cannot_be_changed(): void
+    {
+        [$classroom] = $this->classroomWithStudents(1);
+        $classroom->update(['archived_at' => now()]);
+        $teacher = $this->teacher();
+
+        $material = Material::create(['title' => 'Video', 'type' => 'Video', 'kind' => 'link', 'url' => 'https://example.com']);
+        $material->classrooms()->attach($classroom->id);
+
+        $this->actingAs($teacher)
+            ->put("/teacher/materials/{$material->id}", ['title' => 'Renamed', 'type' => 'Video', 'url' => 'https://example.com'])
+            ->assertForbidden();
+        $this->actingAs($teacher)->post("/teacher/materials/{$material->id}/toggle-hidden")->assertForbidden();
+        $this->actingAs($teacher)->delete("/teacher/materials/{$material->id}")->assertForbidden();
+
+        $this->assertSame('Video', $material->fresh()->title);
+        $this->assertFalse($material->fresh()->is_hidden);
+    }
+
+    public function test_a_material_still_shared_with_an_active_class_can_be_changed(): void
+    {
+        [$archived] = $this->classroomWithStudents(1, 'Old class');
+        [$active] = $this->classroomWithStudents(1, 'New class');
+        $archived->update(['archived_at' => now()]);
+
+        $material = Material::create(['title' => 'Video', 'type' => 'Video', 'kind' => 'link', 'url' => 'https://example.com']);
+        $material->classrooms()->attach([$archived->id, $active->id]);
+
+        $this->actingAs($this->teacher())
+            ->post("/teacher/materials/{$material->id}/toggle-hidden")
+            ->assertSessionHasNoErrors();
+
+        $this->assertTrue($material->fresh()->is_hidden);
+    }
 }

@@ -33,6 +33,15 @@ class Material extends Model
         return $this->belongsToMany(Classroom::class);
     }
 
+    /**
+     * Whether every class the material is shared with is archived, which makes it read-only.
+     */
+    public function isLocked(): bool
+    {
+        return $this->classrooms->isNotEmpty()
+            && $this->classrooms->every(fn (Classroom $classroom) => $classroom->isArchived());
+    }
+
     public function isFile(): bool
     {
         return $this->kind === 'file';

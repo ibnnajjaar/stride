@@ -1,4 +1,5 @@
 import { useHttp } from '@inertiajs/react';
+import { ChevronRight, History, LoaderCircle } from 'lucide-react';
 import { useState } from 'react';
 import { formatDateTime } from '../lib/format';
 
@@ -8,10 +9,10 @@ function AuditItem({ audit }) {
         <li className="py-1.5">
             <p className="text-stone-700">
                 <span className="font-medium">{audit.label}</span> by {audit.by}
-                <span className="text-stone-500"> · {formatDateTime(audit.at)}</span>
+                <span className="text-stone-600"> · {formatDateTime(audit.at)}</span>
             </p>
             {audit.changes.length > 0 && (
-                <ul className="mt-0.5 space-y-0.5 text-stone-500">
+                <ul className="mt-0.5 space-y-0.5 text-stone-600">
                     {audit.changes.map((change) => (
                         <li key={change.field}>
                             {change.field}:{' '}
@@ -32,7 +33,7 @@ function AuditItem({ audit }) {
 
 function AuditList({ audits }) {
     if (audits.length === 0) {
-        return <p className="py-1.5 text-stone-500">No changes recorded.</p>;
+        return <p className="py-1.5 text-stone-600">No changes recorded.</p>;
     }
 
     return (
@@ -54,8 +55,12 @@ function Disclosure({ onOpen, children }) {
                 }
             }}
         >
-            <summary className="cursor-pointer text-stone-500 select-none hover:text-stone-800">History</summary>
-            <div className="mt-1 rounded-lg bg-stone-50 px-3 py-1">{children}</div>
+            <summary className="group/summary inline-flex min-h-7 cursor-pointer list-none items-center gap-1 text-stone-600 select-none hover:text-stone-900 [&::-webkit-details-marker]:hidden">
+                <History aria-hidden="true" className="size-3.5" />
+                Change history
+                <ChevronRight aria-hidden="true" className="size-3 transition [details[open]_&]:rotate-90" />
+            </summary>
+            <div className="mt-1 rounded-xl bg-stone-50 px-3 py-1 ring-1 ring-stone-200">{children}</div>
         </details>
     );
 }
@@ -86,7 +91,16 @@ export function LazyAuditTrail({ url }) {
             {http.response ? (
                 <AuditList audits={http.response.audits} />
             ) : (
-                <p className="py-1.5 text-stone-500">{failed ? 'Could not load the history.' : 'Loading…'}</p>
+                <p className="flex items-center gap-1.5 py-1.5 text-stone-600">
+                    {failed ? (
+                        'Could not load the history.'
+                    ) : (
+                        <>
+                            <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />
+                            Loading…
+                        </>
+                    )}
+                </p>
             )}
         </Disclosure>
     );

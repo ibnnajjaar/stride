@@ -13,6 +13,7 @@ use App\Support\Ranking;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -85,26 +86,61 @@ class CoinController extends Controller
 
         $season = $classroom->currentSeason();
 
-        DB::transaction(function () use ($studentIds, $classroom, $season, $preset, $amount, $reason, $data, $request) {
-            foreach ($studentIds as $studentId) {
-                CoinEntry::create([
-                    'classroom_id' => $classroom->id,
-                    'season_id' => $season->id,
-                    'student_id' => $studentId,
-                    'coin_reason_id' => $preset?->id,
-                    'amount' => $amount,
-                    'reason' => $reason,
-                    'note' => $data['note'] ?? null,
-                    'entry_date' => $data['entry_date'],
-                    'created_by' => $request->user()->id,
-                ]);
-            }
+        $entryIds = DB::transaction(function () use ($studentIds, $classroom, $season, $preset, $amount, $reason, $data, $request) {
+            return $studentIds->map(fn (int $studentId) => CoinEntry::create([
+                'classroom_id' => $classroom->id,
+                'season_id' => $season->id,
+                'student_id' => $studentId,
+                'coin_reason_id' => $preset?->id,
+                'amount' => $amount,
+                'reason' => $reason,
+                'note' => $data['note'] ?? null,
+                'entry_date' => $data['entry_date'],
+                'created_by' => $request->user()->id,
+            ])->id)->all();
         });
 
         $count = $studentIds->count();
         $sign = $amount > 0 ? '+' : '';
 
-        return back()->with('success', "{$sign}{$amount} for {$reason}: {$count} ".($count === 1 ? 'student' : 'students').'.');
+        return back()
+            ->with('success', "{$sign}{$amount} for {$reason}: {$count} ".($count === 1 ? 'student' : 'students').'.')
+            ->with('undo', [
+                'url' => URL::temporarySignedRoute(
+                    'teacher.coins.undo',
+                    now()->addMinutes(15),
+                    ['entries' => implode(',', $entryIds)],
+                    absolute: false,
+                ),
+                'method' => 'post',
+            ]);
+    }
+
+    /**
+     * Cancel the entries one award just created. The entry ids come from a
+     * signed link handed out with that award, so they cannot be swapped.
+     */
+    public function undo(Request $request): RedirectResponse
+    {
+        $ids = array_filter(array_map('intval', explode(',', (string) $request->query('entries'))));
+
+        $entries = CoinEntry::query()
+            ->whereIn('id', $ids)
+            ->whereNull('cancelled_at')
+            ->get();
+
+        DB::transaction(function () use ($entries, $request) {
+            $entries->each(fn (CoinEntry $entry) => $entry->update([
+                'cancelled_at' => now(),
+                'updated_by' => $request->user()->id,
+            ]));
+        });
+
+        $count = $entries->count();
+
+        return back()->with('success', $count === 0
+            ? 'Nothing to undo.'
+            : 'Undone: '.$count.' '.($count === 1 ? 'entry' : 'entries').' cancelled.');
     }
 
     public function history(Request $request, Classroom $classroom, User $student): Response

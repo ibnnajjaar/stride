@@ -71,6 +71,8 @@ class MaterialController extends Controller
 
     public function update(Request $request, Material $material): RedirectResponse
     {
+        $this->abortIfLocked($material);
+
         $data = $request->validate([
             ...$this->rules(),
             'url' => [Rule::requiredIf(! $material->isFile()), 'nullable', 'url', 'max:2000'],
@@ -95,6 +97,8 @@ class MaterialController extends Controller
 
     public function toggleHidden(Material $material): RedirectResponse
     {
+        $this->abortIfLocked($material);
+
         $material->update(['is_hidden' => ! $material->is_hidden]);
 
         return back()->with('success', $material->is_hidden ? 'Material hidden from students.' : 'Material is visible again.');
@@ -102,6 +106,8 @@ class MaterialController extends Controller
 
     public function destroy(Material $material): RedirectResponse
     {
+        $this->abortIfLocked($material);
+
         if ($material->file_path) {
             Storage::disk('local')->delete($material->file_path);
         }
@@ -109,6 +115,14 @@ class MaterialController extends Controller
         $material->delete();
 
         return back()->with('success', 'Material deleted.');
+    }
+
+    /**
+     * A material shared only with archived classes is read-only, like those classes.
+     */
+    private function abortIfLocked(Material $material): void
+    {
+        abort_if($material->isLocked(), 403, 'This material belongs to archived classes only.');
     }
 
     /**

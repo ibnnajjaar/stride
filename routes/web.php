@@ -56,6 +56,7 @@ Route::middleware(['auth', 'ready'])->group(function () {
         Route::get('/classes/{classroom}/students/{student}/coins', [CoinController::class, 'history'])->name('coins.history');
         Route::put('/coins/{entry}', [CoinController::class, 'update'])->name('coins.update');
         Route::post('/coins/{entry}/cancel', [CoinController::class, 'toggleCancel'])->name('coins.cancel');
+        Route::post('/coins/undo', [CoinController::class, 'undo'])->middleware('signed:relative')->name('coins.undo');
 
         Route::get('/coin-reasons', [CoinReasonController::class, 'index'])->name('coin-reasons.index');
         Route::post('/coin-reasons', [CoinReasonController::class, 'store'])->name('coin-reasons.store');

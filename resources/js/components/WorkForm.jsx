@@ -1,3 +1,4 @@
+import { Link2, Paperclip, Plus, Users, X } from 'lucide-react';
 import { Button, Checkbox, Field, Input, Textarea } from './ui';
 
 /**
@@ -29,7 +30,7 @@ export default function WorkForm({ form, onSubmit, submitLabel, students = null,
         .map(([, message]) => message);
 
     return (
-        <form onSubmit={onSubmit} className="space-y-3">
+        <form onSubmit={onSubmit} className="space-y-4">
             <Field label="Title" error={form.errors.title}>
                 <Input value={form.data.title} onChange={(event) => form.setData('title', event.target.value)} required />
             </Field>
@@ -63,7 +64,10 @@ export default function WorkForm({ form, onSubmit, submitLabel, students = null,
             </div>
 
             <div>
-                <span className="mb-1 block text-sm font-medium text-stone-700">Links</span>
+                <span className="mb-1 flex items-center gap-1.5 text-sm font-medium text-stone-700">
+                    <Link2 aria-hidden="true" className="size-4 text-stone-500" />
+                    Links
+                </span>
                 <div className="space-y-2">
                     {links.map((link, index) => (
                         <div key={index} className="flex gap-2">
@@ -77,11 +81,12 @@ export default function WorkForm({ form, onSubmit, submitLabel, students = null,
                             {links.length > 1 && (
                                 <Button
                                     variant="ghost"
-                                    size="sm"
+                                    size="icon"
+                                    className="size-10 shrink-0"
                                     onClick={() => form.setData('links', links.filter((_, position) => position !== index))}
                                     aria-label={`Remove link ${index + 1}`}
                                 >
-                                    Remove
+                                    <X aria-hidden="true" className="size-4" />
                                 </Button>
                             )}
                         </div>
@@ -89,6 +94,7 @@ export default function WorkForm({ form, onSubmit, submitLabel, students = null,
                 </div>
                 {links.length < 10 && (
                     <Button variant="ghost" size="sm" className="mt-1" onClick={() => form.setData('links', [...links, ''])}>
+                        <Plus aria-hidden="true" className="size-3.5" />
                         Add another link
                     </Button>
                 )}
@@ -120,16 +126,23 @@ export default function WorkForm({ form, onSubmit, submitLabel, students = null,
                 error={fileErrors.join(' ') || null}
                 hint="Optional. Up to 10 files, 20 MB each."
             >
-                <input
-                    type="file"
-                    multiple
-                    onChange={(event) => form.setData('attachments', [...event.target.files])}
-                    className="block w-full text-sm text-stone-600 file:mr-3 file:rounded-lg file:border-0 file:bg-stone-100 file:px-3 file:py-2 file:text-sm file:font-medium"
-                />
+                <span className="flex items-center gap-3 rounded-xl border border-dashed border-stone-300 bg-stone-50 p-3">
+                    <Paperclip aria-hidden="true" className="size-5 shrink-0 text-stone-500" />
+                    <input
+                        type="file"
+                        multiple
+                        onChange={(event) => form.setData('attachments', [...event.target.files])}
+                        className="block w-full text-sm text-stone-600 file:mr-3 file:rounded-lg file:border-0 file:bg-white file:px-3 file:py-2 file:text-sm file:font-medium file:shadow-sm file:ring-1 file:ring-stone-300"
+                    />
+                </span>
             </Field>
 
             {students && (
                 <div>
+                    <span className="mb-1 flex items-center gap-1.5 text-sm font-medium text-stone-700">
+                        <Users aria-hidden="true" className="size-4 text-stone-500" />
+                        Who it is for
+                    </span>
                     <Checkbox
                         label="Assign to the whole class"
                         checked={form.data.whole_class}
@@ -137,7 +150,7 @@ export default function WorkForm({ form, onSubmit, submitLabel, students = null,
                     />
 
                     {!form.data.whole_class && (
-                        <div className="mt-2 grid max-h-48 gap-2 overflow-y-auto rounded-lg p-3 ring-1 ring-stone-200 sm:grid-cols-2">
+                        <div className="mt-2 grid max-h-48 gap-2 overflow-y-auto rounded-xl bg-white p-3 ring-1 ring-stone-200 sm:grid-cols-2">
                             {students.map((student) => (
                                 <Checkbox
                                     key={student.id}
@@ -152,7 +165,7 @@ export default function WorkForm({ form, onSubmit, submitLabel, students = null,
                 </div>
             )}
 
-            <div className="flex gap-2">
+            <div className="flex gap-2 border-t border-stone-100 pt-4">
                 <Button type="submit" disabled={form.processing}>
                     {submitLabel}
                 </Button>

@@ -1,9 +1,12 @@
 import { Link, router, useForm } from '@inertiajs/react';
+import { Ban, ChevronLeft, History as HistoryIcon, Pencil, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 import { AuditTrail } from '../../../components/AuditTrail';
 import { ClassNav } from '../../../components/ClassNav';
+import { confirmAction } from '../../../components/feedback';
 import Layout from '../../../components/Layout';
-import { Badge, Button, Card, Coins, Empty, Field, Input, Select } from '../../../components/ui';
+import SeasonSelect from '../../../components/SeasonSelect';
+import { Avatar, Badge, Button, Card, Coins, CoinTotal, Empty, Field, Input } from '../../../components/ui';
 import { cx, formatDate } from '../../../lib/format';
 
 function Entry({ entry, today, readOnly }) {
@@ -23,19 +26,30 @@ function Entry({ entry, today, readOnly }) {
         });
     };
 
-    const toggleCancel = () => {
-        const question = entry.cancelled
-            ? 'Restore this entry? It counts towards the total again.'
-            : 'Cancel this entry? It stops counting and is hidden from the student and parents.';
+    const toggleCancel = async () => {
+        const confirmed = await confirmAction(
+            entry.cancelled
+                ? {
+                      title: 'Restore this entry?',
+                      message: 'It counts towards the total again.',
+                      confirmLabel: 'Restore entry',
+                      tone: 'primary',
+                  }
+                : {
+                      title: 'Cancel this entry?',
+                      message: 'It stops counting and is hidden from the student and parents. You can restore it later.',
+                      confirmLabel: 'Cancel entry',
+                  },
+        );
 
-        if (window.confirm(question)) {
+        if (confirmed) {
             router.post(`/teacher/coins/${entry.id}/cancel`, {}, { preserveScroll: true });
         }
     };
 
     if (editing) {
         return (
-            <form onSubmit={save} className="grid grid-cols-2 gap-3 px-3 py-3">
+            <form onSubmit={save} className="grid grid-cols-2 gap-3 bg-lagoon-50/40 px-3 py-3 sm:px-4">
                 <Field label="Amount" error={form.errors.amount}>
                     <Input
                         type="number"
@@ -65,10 +79,10 @@ function Entry({ entry, today, readOnly }) {
                 </Field>
                 <div className="col-span-2 flex gap-2">
                     <Button type="submit" size="sm" disabled={form.processing}>
-                        Save
+                        Save correction
                     </Button>
                     <Button variant="ghost" size="sm" onClick={() => setEditing(false)}>
-                        Cancel
+                        Discard changes
                     </Button>
                 </div>
             </form>
@@ -76,35 +90,54 @@ function Entry({ entry, today, readOnly }) {
     }
 
     return (
-        <div className={cx('flex items-start gap-3 px-3 py-2.5 text-sm', entry.cancelled && 'bg-stone-50')}>
+        <div className={cx('flex items-start gap-3 px-3 py-3 text-sm sm:px-4', entry.cancelled && 'bg-stone-50')}>
+            <div className="w-14 shrink-0 pt-0.5">
+                {entry.cancelled ? <Badge>Cancelled</Badge> : <Coins amount={entry.amount} icon />}
+            </div>
             <div className="min-w-0 flex-1">
-                <p className={cx('font-medium', entry.cancelled && 'text-stone-400 line-through')}>{entry.reason}</p>
-                <p className="text-xs text-stone-500">
+                <p className={cx('font-medium text-stone-900', entry.cancelled && 'text-stone-600 line-through')}>
+                    {entry.reason}
+                </p>
+                <p className="text-xs text-stone-600">
                     {formatDate(entry.date)}
                     {entry.note && ` · ${entry.note}`}
+                    <span className="tabular-nums"> · total {entry.running_total}</span>
                 </p>
-                {!readOnly && (
-                    <div className="mt-1.5 flex gap-2">
-                        {!entry.cancelled && (
-                            <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>
-                                Correct
-                            </Button>
-                        )}
-                        <Button variant="ghost" size="sm" onClick={toggleCancel}>
-                            {entry.cancelled ? 'Restore' : 'Cancel entry'}
-                        </Button>
-                    </div>
-                )}
                 {entry.audits && (
                     <div className="mt-1.5">
                         <AuditTrail audits={entry.audits} />
                     </div>
                 )}
             </div>
-            <div className="text-right">
-                {entry.cancelled ? <Badge>Cancelled</Badge> : <Coins amount={entry.amount} />}
-                <p className="text-xs text-stone-500 tabular-nums">Total {entry.running_total}</p>
-            </div>
+            {!readOnly && (
+                <div className="flex shrink-0 items-center gap-0.5">
+                    {!entry.cancelled && (
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Correct entry: ${entry.reason}`}
+                            title="Correct"
+                            onClick={() => setEditing(true)}
+                        >
+                            <Pencil aria-hidden="true" className="size-4" />
+                        </Button>
+                    )}
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        className={entry.cancelled ? 'text-emerald-700 hover:bg-emerald-50' : 'text-red-600 hover:bg-red-50'}
+                        aria-label={entry.cancelled ? `Restore entry: ${entry.reason}` : `Cancel entry: ${entry.reason}`}
+                        title={entry.cancelled ? 'Restore entry' : 'Cancel entry'}
+                        onClick={toggleCancel}
+                    >
+                        {entry.cancelled ? (
+                            <RotateCcw aria-hidden="true" className="size-4" />
+                        ) : (
+                            <Ban aria-hidden="true" className="size-4" />
+                        )}
+                    </Button>
+                </div>
+            )}
         </div>
     );
 }
@@ -117,36 +150,31 @@ export default function History({ classroom, student, seasons, season, entries, 
         <Layout title={`${student.name} · coins`}>
             <ClassNav classroom={classroom} current="coins" />
 
-            <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-                <div>
-                    <Link href={`/teacher/classes/${classroom.id}`} className="text-sm text-stone-500 hover:text-stone-800">
-                        ← Ranking
-                    </Link>
-                    <h2 className="text-lg font-semibold">{student.name}</h2>
-                    <p className="text-sm text-stone-500">
-                        {total} coins in {season.name}
-                    </p>
-                </div>
+            <Link
+                href={`/teacher/classes/${classroom.id}`}
+                className="mb-2 inline-flex min-h-8 items-center gap-1 text-sm text-stone-600 hover:text-stone-900"
+            >
+                <ChevronLeft aria-hidden="true" className="size-4" />
+                Coins
+            </Link>
 
-                {seasons.length > 1 && (
-                    <Select
-                        className="w-auto"
-                        value={season.id}
-                        onChange={(event) => router.get(base, { season: event.target.value }, { preserveScroll: true })}
-                        aria-label="Season"
-                    >
-                        {seasons.map((item) => (
-                            <option key={item.id} value={item.id}>
-                                {item.name}
-                                {item.open ? ' (current)' : ''}
-                            </option>
-                        ))}
-                    </Select>
-                )}
-            </div>
+            <Card className="mb-5 flex flex-wrap items-center gap-4">
+                <Avatar name={student.name} id={student.id} size="lg" />
+                <div className="min-w-0 flex-1">
+                    <h2 className="truncate text-xl font-bold">{student.name}</h2>
+                    <p className="text-sm text-stone-600">{season.name}</p>
+                </div>
+                <div className="text-right">
+                    <CoinTotal total={total} className="text-3xl" />
+                    <p className="text-xs text-stone-600">coins this season</p>
+                </div>
+                <SeasonSelect seasons={seasons} season={season} href={base} />
+            </Card>
 
             {entries.length === 0 ? (
-                <Empty>No entries in this season.</Empty>
+                <Empty icon={HistoryIcon} title="No entries in this season">
+                    Coins given to {student.name} in {season.name} will be listed here.
+                </Empty>
             ) : (
                 <Card className="divide-y divide-stone-100 p-0">
                     {entries.map((entry) => (
