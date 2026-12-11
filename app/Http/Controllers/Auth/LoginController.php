@@ -2,11 +2,14 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Enums\Role;
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -18,7 +21,37 @@ class LoginController extends Controller
 
     public function create(): Response
     {
-        return Inertia::render('Auth/Login');
+        return Inertia::render('Auth/Login', [
+            'devLogin' => $this->devLogin(),
+        ]);
+    }
+
+    /**
+     * One-click sign-in buttons for local development, offered only where
+     * spatie/laravel-login-link is installed and allowed to run.
+     *
+     * @return array{url: string, accounts: list<array{role: string, name: string, key: int}>}|null
+     */
+    private function devLogin(): ?array
+    {
+        if (! Route::has('loginLinkLogin') || ! app()->environment(config('login-link.allowed_environments', []))) {
+            return null;
+        }
+
+        $accounts = [
+            User::query()->where('role', Role::Teacher)->where('is_active', true)->orderBy('id')->first(),
+            User::query()->where('role', Role::Student)->where('is_active', true)->has('classrooms')->orderBy('id')->first(),
+            User::query()->where('role', Role::Guardian)->where('is_active', true)->has('children')->orderBy('id')->first(),
+        ];
+
+        return [
+            'url' => route('loginLinkLogin'),
+            'accounts' => collect($accounts)->filter()->map(fn (User $user) => [
+                'role' => $user->role->label(),
+                'name' => $user->name,
+                'key' => $user->id,
+            ])->values()->all(),
+        ];
     }
 
     public function store(Request $request): RedirectResponse
