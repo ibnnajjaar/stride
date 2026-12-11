@@ -1,58 +1,126 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Stride
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+A class portal for one teacher with several classes. The teacher tracks participation coins, class works and
+materials; students and parents sign in with their own accounts to view what concerns them.
 
-## About Laravel
+Built with Laravel 13, Inertia, React and Tailwind CSS.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Setup
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+The project runs on lerd at `http://stride.test` (see `.lerd.yaml`) with a SQLite database.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
-
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
-
-```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+```sh
+lerd init                      # applies .lerd.yaml and fills in .env
+lerd composer install
+npm install
+lerd php artisan migrate --seed
+npm run build                  # or `npm run dev` while working on the front end
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Run the tests with:
 
-## Contributing
+```sh
+lerd php artisan test
+```
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+## Signing in
 
-## Code of Conduct
+The seeder creates one teacher account:
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+| Username | Password | Notes |
+| --- | --- | --- |
+| `teacher` | `password` | Must choose a new password at first sign-in |
 
-## Security Vulnerabilities
+In the local environment it also adds a demo class with `student1` to `student6` and `parent1`, all with the
+password `password`. The demo data is skipped once any class exists.
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+Student and parent accounts are created by the teacher under **People** or a class's **Students** tab. Each new
+account gets a generated password that is shown once and must be changed at first sign-in.
 
-## License
+## What is where
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+| Area | Code |
+| --- | --- |
+| Routes | `routes/web.php` |
+| Teacher screens | `app/Http/Controllers/Teacher`, `resources/js/pages/Teacher` |
+| Student and parent screens | `app/Http/Controllers/Portal`, `resources/js/pages/Portal` |
+| Ranking and coin history | `app/Support/Ranking.php` |
+| Account creation and passwords | `app/Support/Accounts.php` |
+| File downloads and their access rules | `app/Http/Controllers/DownloadController.php` |
+| SMS | `app/Sms`, `app/Http/Controllers/Teacher/SmsController.php` |
+
+## SMS
+
+No SMS provider is connected yet. `App\Sms\LogSmsGateway` writes each message to `storage/logs/laravel.log`
+instead of sending it, so the Notify flow and the sent-messages log can be used end to end.
+
+To connect a provider, add a class that implements `App\Sms\SmsGateway` (one method, `send($mobile, $message)`,
+which throws when the provider rejects the message) and bind it in `App\Providers\AppServiceProvider`.
+
+## Uploads
+
+Materials accept files up to 50 MB and class work attachments up to 20 MB (the student import file up to 1 MB).
+PHP's own limits must be at least as large, or PHP drops the upload before the app sees it. Set in `php.ini`:
+
+```ini
+upload_max_filesize = 64M
+post_max_size = 64M
+```
+
+`post_max_size` covers the whole form, so it must be at least `upload_max_filesize`. lerd's PHP 8.5 already uses
+64M for both (`lerd php -i | grep -E 'upload_max|post_max'`). On a server behind nginx, also set
+`client_max_body_size 64m;`, otherwise nginx rejects large uploads with a 413.
+
+Uploaded files are stored on the private `local` disk (`storage/app/private`) and are only served through
+signed-in routes that check the viewer belongs to the class.
+
+## Importing students
+
+A class's **Students** tab can import an Excel (`.xlsx`) or CSV file with the columns `name`, `username`, `mobile`
+(mobile is optional, a header row is allowed; only the first sheet of a workbook is read). If any row is invalid,
+nothing is imported and the error names the row. The import screen links to a template
+(`/teacher/students/import-template`).
+
+## Backups
+
+[spatie/laravel-backup](https://spatie.be/docs/laravel-backup) makes one zip a day holding a copy of the SQLite
+database and everything in `storage/app/private` (uploaded materials and attachments). The schedule is in
+`routes/console.php` (times are in the app timezone, UTC):
+
+| Time | Command | What it does |
+| --- | --- | --- |
+| 01:00 | `backup:run` | Creates the archive on the `backups` disk (`storage/app/backups/Stride/<date>.zip`) |
+| 01:30 | `backup:clean` | Rotation: keeps every backup for 7 days, then one a day for 16 days, one a week for 8 weeks, one a month for 4 months and one a year for 2 years |
+| 02:00 | `backup:monitor` | Reports the backups as unhealthy if the newest is older than a day |
+
+The scheduler only runs if the server has the usual cron entry:
+
+```sh
+* * * * * cd /path/to/stride && php artisan schedule:run >> /dev/null 2>&1
+```
+
+No mail provider is set up, so failures (a failed backup, a failed cleanup, unhealthy backups) are written to the
+application log (`storage/logs/laravel.log`) as errors starting with `Backup`. Settings are in `config/backup.php`.
+
+The database is copied with SQLite's `VACUUM INTO` (`App\Support\SqliteSnapshotDumper`), which gives a consistent
+copy of the live database without needing the `sqlite3` tool. Set `BACKUP_ARCHIVE_PASSWORD` in production to
+encrypt the archives. The archives sit on the same server as the app, so also copy `storage/app/backups` somewhere
+else. `.env` is not in the archive; keep a copy of it (above all `APP_KEY`) somewhere safe.
+
+Make a backup now with `php artisan backup:run`; list the existing ones with `php artisan backup:list`.
+
+### Restoring
+
+1. Put the site in maintenance mode: `php artisan down`.
+2. Unzip the archive into an empty folder: `unzip 2026-12-11-01-00-00.zip -d restore` (use `7z x` instead if the
+   archive is encrypted).
+3. Check the database copy: `sqlite3 restore/db-dumps/*.sqlite 'PRAGMA integrity_check;'` should print `ok`.
+4. Keep the current database aside, then copy the backup into place:
+   `mv database/database.sqlite database/database.sqlite.before-restore` and
+   `cp restore/db-dumps/*.sqlite database/database.sqlite`. Move any `database.sqlite-wal` and
+   `database.sqlite-shm` files aside as well.
+5. Copy the files back: `rsync -a restore/storage/app/private/ storage/app/private/`.
+6. Run `php artisan migrate --force` (in case the code is newer than the backup), then `php artisan up`.
+
+To check a backup without touching the live site, do steps 2 and 3 in a scratch folder and compare a few row
+counts with the live database.
