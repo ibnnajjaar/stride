@@ -24,13 +24,12 @@ class Ranking
             ->groupBy('student_id')
             ->pluck('total', 'student_id');
 
-        $studentIds = $totals->keys();
-
-        // The open season lists everyone enrolled, even with no coins yet.
-        // A closed season lists whoever earned or lost coins in it.
-        if ($season->isOpen()) {
-            $studentIds = $studentIds->merge($classroom->students()->pluck('users.id'))->unique();
-        }
+        // The open season lists exactly the students enrolled now, including
+        // those with no coins yet; removed students keep their entries but
+        // drop out of it. A closed season lists whoever earned or lost coins in it.
+        $studentIds = $season->isOpen()
+            ? $classroom->students()->pluck('users.id')
+            : $totals->keys();
 
         $rows = User::query()
             ->whereIn('id', $studentIds)

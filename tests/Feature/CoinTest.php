@@ -98,6 +98,36 @@ class CoinTest extends TestCase
         $this->assertSame($students[0]->id, $ranking[0]['student_id']);
     }
 
+    public function test_the_open_season_ranks_only_enrolled_students(): void
+    {
+        [$classroom, $students] = $this->classroomWithStudents(3);
+        $season = $classroom->currentSeason();
+
+        $this->entry($classroom, $season, $students[0], 4);
+        $this->entry($classroom, $season, $students[2], 9);
+        $classroom->unenrol($students[2]);
+
+        $ranking = Ranking::for($classroom, $season);
+
+        $this->assertEqualsCanonicalizing(
+            [$students[0]->id, $students[1]->id],
+            array_column($ranking, 'student_id'),
+        );
+        $this->assertCount(1, Ranking::history($season, $students[2]));
+    }
+
+    public function test_a_closed_season_still_lists_removed_students_who_earned_coins(): void
+    {
+        [$classroom, $students] = $this->classroomWithStudents(2);
+        $season = $classroom->currentSeason();
+
+        $this->entry($classroom, $season, $students[1], 3);
+        $classroom->unenrol($students[1]);
+        $season->update(['ended_at' => now()]);
+
+        $this->assertSame([$students[1]->id], array_column(Ranking::for($classroom, $season->fresh()), 'student_id'));
+    }
+
     public function test_cancelled_entries_do_not_count(): void
     {
         [$classroom, $students] = $this->classroomWithStudents(1);
